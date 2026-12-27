@@ -1,26 +1,271 @@
-@import "tailwindcss";
+@import "tailwindcss"; /* 載入 Tailwind CSS v4：提供 flex、gap、text-sm 這類工具 class */
 
+/* [注意] 設計系統：黑 + 金的高級配色。所有顏色都是下面的 token，深色模式靠 prefers-color-scheme 切換 token 值，
+   元件（TSX）不要再寫 dark: 前綴，也不要寫死色碼，否則兩種模式會不同步 */
+/* [注意] 金色 #a16207 在淺色底的對比約 4.7:1（剛好過 AA），不要調淡；深色模式改用較亮的 #d4a94a */
+
+/* 淺色模式的 token（預設值） */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #faf9f7; /* 頁面底色：微暖的米白 */
+  --foreground: #0c0a09; /* 主要文字色 */
+  --card: #ffffff; /* 卡片與輸入框底色 */
+  --muted: #57534e; /* 次要文字色（說明、提示） */
+  --line: #e7e5e4; /* 分隔線與邊框 */
+  --accent: #a16207; /* 強調色：金色 */
+  --accent-soft: rgba(161, 98, 7, 0.14); /* 淡金色，用在需要底色的補充區塊 */
+  --glow: rgba(161, 98, 7, 0.1); /* 頁面上方的光暈 */
+  --button-bg: #1c1917; /* 主要按鈕底色：深色 */
+  --button-bg-hover: #44403c; /* 主要按鈕 hover 底色 */
+  --button-fg: #faf9f7; /* 主要按鈕文字色 */
+  --danger: #b91c1c; /* 錯誤訊息顏色 */
+  --success: #15803d; /* 成功訊息顏色 */
+  --online: #16a34a; /* 「線上」狀態顏色 */
+  --shadow-card: 0 1px 2px rgba(28, 25, 23, 0.04), 0 16px 32px -20px rgba(28, 25, 23, 0.18); /* 卡片陰影：很淡，營造浮起感 */
+  --radius-card: 20px; /* 卡片圓角 */
+  --radius-field: 12px; /* 輸入框圓角 */
+  --transition-base: 200ms ease; /* 共用的過渡動畫：200 毫秒 */
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
+/* 深色模式：系統設定為深色時，覆蓋上面的 token */
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #0b0a09; /* 深色底 */
+    --foreground: #f5f5f4; /* 淺色文字 */
+    --card: #151311; /* 卡片比底色稍亮一點，才看得出層次 */
+    --muted: #a8a29e; /* 次要文字 */
+    --line: #2b2724; /* 邊框 */
+    --accent: #d4a94a; /* 較亮的金色（深色底上要夠亮才好讀） */
+    --accent-soft: rgba(212, 169, 74, 0.18); /* 淡金色底 */
+    --glow: rgba(212, 169, 74, 0.09); /* 頂部光暈 */
+    --button-bg: #d4a94a; /* 深色模式的主要按鈕改用金色 */
+    --button-bg-hover: #e3bd68; /* hover 時更亮 */
+    --button-fg: #0c0a09; /* 金色按鈕上的文字用深色 */
+    --danger: #f87171; /* 錯誤色（較亮） */
+    --success: #4ade80; /* 成功色（較亮） */
+    --online: #4ade80; /* 線上狀態色（較亮） */
+    --shadow-card: 0 24px 48px -28px rgba(0, 0, 0, 0.7); /* 深色底上的陰影要更深 */
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* 把 token 註冊成 Tailwind 的顏色與字型，這樣才能寫 bg-accent、text-muted、font-serif 這類 class */
+@theme inline {
+  --color-background: var(--background); /* bg-background */
+  --color-foreground: var(--foreground); /* text-foreground */
+  --color-card: var(--card); /* bg-card */
+  --color-muted: var(--muted); /* text-muted */
+  --color-line: var(--line); /* border-line */
+  --color-accent: var(--accent); /* text-accent */
+  --color-accent-soft: var(--accent-soft); /* 淡金色底：用來標示「建議的回答方式」這類補充區塊 */
+  --color-danger: var(--danger); /* text-danger */
+  --color-success: var(--success); /* text-success */
+  --color-online: var(--online); /* bg-online */
+  /* [注意] 中文沒有用網路字型（CJK 字型太大）：襯線標題走 Songti TC / Noto Serif TC / PMingLiU，內文走 PingFang TC 等系統字型 */
+  --font-sans: var(--font-geist-sans), "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; /* 內文字型：英文用 Geist，中文用系統黑體 */
+  --font-serif: var(--font-display), "Songti TC", "Noto Serif TC", "PMingLiU", serif; /* 標題字型：英文用 Cormorant，中文用系統宋體 */
+  --font-mono: var(--font-geist-mono); /* 等寬字型 */
+}
+
+body { /* 整個頁面的基礎樣式 */
+  min-height: 100%; /* 至少填滿視窗高度 */
+  background-color: var(--background); /* 頁面底色 */
+  background-image: radial-gradient(60rem 28rem at 50% -6rem, var(--glow), transparent 70%); /* 頂部中央一圈淡金色光暈，增加質感 */
+  background-repeat: no-repeat; /* 光暈只出現一次 */
+  font-family: var(--font-sans); /* 內文字型 */
+  line-height: 1.6; /* 行高：中文閱讀比較舒服 */
+  color: var(--foreground); /* 文字色 */
+}
+
+::selection { /* 使用者用滑鼠選取文字時的樣式 */
+  background-color: var(--accent-soft); /* 淡金色選取底色 */
+}
+
+/* [雷區] 不要移除 focus 外框；鍵盤使用者靠它知道目前在哪個元素上 */
+:focus-visible { /* 只在鍵盤操作聚焦時顯示（滑鼠點擊不會顯示） */
+  outline: 2px solid var(--accent); /* 金色外框 */
+  outline-offset: 3px; /* 外框與元素之間留 3px 空隙 */
+}
+
+/* ---------- 共用元件（BEM）：所有區塊共用，新的畫面直接引用，不要再各自寫一份 ---------- */
+
+.card { /* 卡片：所有內容區塊的容器 */
+  position: relative; /* 讓內部的絕對定位元素以卡片為基準 */
+  padding: 24px; /* 內距 */
+  border: 1px solid var(--line); /* 細邊框 */
+  border-radius: var(--radius-card); /* 圓角 */
+  background-color: var(--card); /* 卡片底色 */
+  box-shadow: var(--shadow-card); /* 陰影 */
+}
+
+.field { /* 輸入框、下拉選單、文字區塊共用的樣式 */
+  display: block; /* 獨佔一行 */
+  width: 100%; /* 預設填滿容器寬度 */
+  height: 48px; /* 高度（也符合 44px 以上的可點擊尺寸建議） */
+  padding: 0 16px; /* 左右內距 */
+  border: 1px solid var(--line); /* 邊框 */
+  border-radius: var(--radius-field); /* 圓角 */
+  background-color: var(--card); /* 底色 */
+  font-size: 16px; /* 16px 以上，手機瀏覽器才不會在聚焦時自動放大畫面 */
+  color: var(--foreground); /* 文字色 */
+  transition: border-color var(--transition-base); /* 邊框顏色變化時有過渡動畫 */
+}
+
+.field::placeholder { /* 提示文字 */
+  color: var(--muted); /* 使用次要文字色 */
+  opacity: 0.75; /* 再淡一點，與真正輸入的內容區分 */
+}
+
+.field:hover { /* 滑鼠移上去 */
+  border-color: var(--muted); /* 邊框變深 */
+}
+
+.field:focus-visible { /* 聚焦時 */
+  border-color: var(--accent); /* 邊框變金色 */
+  outline-offset: 1px; /* 外框貼近一點 */
+}
+
+.field--textarea { /* 多行文字框的變化版本 */
+  height: auto; /* 高度由 rows 決定，不用固定 48px */
+  padding: 14px 16px; /* 上下內距加大 */
+  line-height: 1.7; /* 行高放寬，閱讀長文字比較舒服 */
+  resize: vertical; /* 只允許使用者上下拖曳調整大小 */
+}
+
+.btn { /* 按鈕共用的基礎樣式 */
+  display: inline-flex; /* 讓文字與圖示可以用 flex 對齊 */
+  align-items: center; /* 垂直置中 */
+  justify-content: center; /* 水平置中 */
+  gap: 8px; /* 文字與圖示之間的距離 */
+  height: 48px; /* 高度 */
+  padding: 0 28px; /* 左右內距 */
+  border: 1px solid transparent; /* 預設透明邊框，讓不同樣式的按鈕尺寸一致 */
+  border-radius: 9999px; /* 膠囊形狀 */
+  font-size: 15px; /* 字級 */
+  font-weight: 500; /* 字重 */
+  letter-spacing: 0.02em; /* 字距稍微拉開 */
+  cursor: pointer; /* 滑鼠變成手指 */
+  transition: background-color var(--transition-base), border-color var(--transition-base), color var(--transition-base); /* 顏色變化時有過渡動畫 */
+}
+
+.btn:disabled { /* 停用狀態 */
+  opacity: 0.45; /* 變淡 */
+  cursor: not-allowed; /* 滑鼠顯示禁止符號 */
+}
+
+.btn--primary { /* 主要按鈕（最重要的動作） */
+  background-color: var(--button-bg); /* 底色 */
+  color: var(--button-fg); /* 文字色 */
+}
+
+.btn--primary:hover:not(:disabled) { /* hover 時（停用狀態不變色） */
+  background-color: var(--button-bg-hover); /* 底色變化 */
+}
+
+.btn--ghost { /* 次要按鈕（空心） */
+  border-color: var(--line); /* 邊框 */
+  background-color: transparent; /* 透明底 */
+  color: var(--foreground); /* 文字色 */
+}
+
+.btn--ghost:hover:not(:disabled) { /* hover 時 */
+  border-color: var(--accent); /* 邊框變金色 */
+  color: var(--accent); /* 文字變金色 */
+}
+
+.btn--sm { /* 較小的按鈕（用在頁首） */
+  height: 40px; /* 高度縮小 */
+  padding: 0 20px; /* 左右內距縮小 */
+  font-size: 14px; /* 字級縮小 */
+}
+
+.btn--lg { /* 較大的按鈕（用在首頁主視覺） */
+  height: 56px; /* 高度加大 */
+  padding: 0 36px; /* 左右內距加大 */
+  font-size: 16px; /* 字級加大 */
+}
+
+.site-header { /* 頁首外層 */
+  position: sticky; /* 捲動時貼在視窗上方 */
+  top: 0; /* 貼齊最上緣 */
+  z-index: 20; /* 疊在內容上方 */
+  border-bottom: 1px solid var(--line); /* 底部細線 */
+  background-color: color-mix(in srgb, var(--background) 80%, transparent); /* 80% 不透明的底色，讓後方內容隱約透出 */
+  backdrop-filter: blur(12px); /* 背景模糊，增加質感 */
+}
+
+.nav-link { /* 導覽連結 */
+  font-size: 14px; /* 字級 */
+  color: var(--muted); /* 預設用次要文字色 */
+  transition: color var(--transition-base); /* 顏色變化有過渡動畫 */
+}
+
+.nav-link:hover { /* 滑鼠移上去 */
+  color: var(--accent); /* 變成金色 */
+}
+
+.card--lift { /* 可 hover 浮起的卡片（用在功能介紹） */
+  transition: transform var(--transition-base), border-color var(--transition-base); /* 位移與邊框變化的過渡 */
+}
+
+.card--lift:hover { /* 滑鼠移上去 */
+  border-color: var(--accent); /* 邊框變金色 */
+  transform: translateY(-4px); /* 往上浮起 4px */
+}
+
+@media (prefers-reduced-motion: reduce) { /* 使用者要求減少動態效果時 */
+  .card--lift:hover {
+    transform: none; /* 不位移，只變色 */
+  }
+}
+
+html { /* 整頁 */
+  scroll-behavior: smooth; /* 點錨點連結時平滑捲動 */
+  scroll-padding-top: 80px; /* 錨點跳轉時預留頁首的高度，標題不會被擋住 */
+}
+
+@media (prefers-reduced-motion: reduce) { /* 減少動態效果時 */
+  html {
+    scroll-behavior: auto; /* 關掉平滑捲動 */
+  }
+}
+
+/* 小標籤：英文大寫 + 字距拉開，用來當標題上方的分類或區塊名稱 */
+.eyebrow {
+  font-size: 12px; /* 小字級 */
+  font-weight: 600; /* 粗一點 */
+  letter-spacing: 0.18em; /* 字距拉開 */
+  text-transform: uppercase; /* 英文轉大寫 */
+  color: var(--accent); /* 金色 */
+}
+
+/* 標題下方的短金線 */
+.rule {
+  width: 48px; /* 寬度 */
+  height: 2px; /* 粗細 */
+  border-radius: 1px; /* 微圓角 */
+  background-color: var(--accent); /* 金色 */
+}
+
+/* ---------- 進場動畫：頁面內容淡入 + 上移 ---------- */
+
+@keyframes fade-up { /* 動畫定義：從「透明、往下 10px」變成「不透明、回到原位」 */
+  from {
+    opacity: 0; /* 起點：完全透明 */
+    transform: translateY(10px); /* 起點：往下偏移 10px */
+  }
+
+  to {
+    opacity: 1; /* 終點：完全不透明 */
+    transform: translateY(0); /* 終點：回到原位 */
+  }
+}
+
+.fade-up { /* 套用進場動畫的元素 */
+  animation: fade-up 480ms ease-out both; /* 480 毫秒；both：動畫開始前維持起點樣式，結束後維持終點樣式 */
+}
+
+/* [注意] 尊重使用者「減少動態效果」的系統設定：關掉進場動畫 */
+@media (prefers-reduced-motion: reduce) {
+  .fade-up {
+    animation: none; /* 不播放動畫，直接顯示 */
+  }
 }
