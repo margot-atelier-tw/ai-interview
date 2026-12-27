@@ -6,6 +6,8 @@ export const COPYRIGHT_YEAR = 2026; // 版權年份；刻意寫死：Cache Compo
 
 export const APP_PATH = "/interview"; // 面試功能所在的網址；所有「開始使用」按鈕都指向這裡
 
+export const SETTINGS_PATH = "/settings"; // 設定頁（使用者輸入自己的 OpenAI API Key）
+
 export const NAV_LINKS = [ // 頁首與頁尾共用的導覽連結（都指向首頁的區塊，所以前面帶 "/"，在別的頁面點也能回到首頁對應位置）
   { label: "功能特色", href: "/#features" }, // 功能介紹區
   { label: "使用流程", href: "/#how" }, // 流程說明區

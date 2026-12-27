@@ -1,7 +1,8 @@
-// [注意] 只能在伺服器端使用（會讀取 OPENAI_API_KEY），不要在 "use client" 的元件中引入
-// [注意] 環境變數：OPENAI_API_KEY（必填）、OPENAI_MODEL（選填，聊天模型，預設 gpt-4o-mini）、OPENAI_BASE_URL（選填，預設官方網址）
+// [注意] 只能在伺服器端使用，不要在 "use client" 的元件中引入
+// [注意] BYOK（自備金鑰）：OpenAI API key 由「使用者」提供，經由請求標頭帶上來，再原封不動轉給 OpenAI；伺服器不讀環境變數裡的金鑰、不儲存、不記錄
+// [注意] 環境變數（都選填）：OPENAI_MODEL（選填，聊天模型，預設 gpt-4o-mini）、OPENAI_BASE_URL（選填，預設官方網址）
 // [注意] 共用給 lib/interview.ts（聊天 JSON）：負責「呼叫 OpenAI」與錯誤處理；內容驗證由各自的呼叫端負責
-// [雷區] 不要把使用者的輸入或 API key 寫進 console.log，輸入屬於個人隱私，key 外洩會被盜刷
+// [雷區] 不要把使用者的輸入或 API key 寫進 console.log，輸入屬於個人隱私，key 外洩會被盜刷；錯誤訊息也不要夾帶 key
 
 export class OpenAiError extends Error { // 自訂錯誤，帶有要回給前端的 HTTP 狀態碼
   constructor(message: string, public status: number) { // message：給使用者看的訊息；status：HTTP 狀態碼
@@ -9,13 +10,7 @@ export class OpenAiError extends Error { // 自訂錯誤，帶有要回給前端
   } // 結束建構子
 } // 結束 OpenAiError
 
-export async function postOpenAi(path: string, payload: object, timeoutMs: number): Promise<unknown> { // 對 OpenAI 發出 POST 請求並回傳解析後的 JSON；所有錯誤統一轉成 OpenAiError
-  const apiKey = process.env.OPENAI_API_KEY; // 從環境變數讀取 API key（定義在 .env.local）
-  if (!apiKey) { // 沒設定 key
-    console.error("[openai] 缺少環境變數 OPENAI_API_KEY"); // 只在伺服器 log 記錄原因，不洩漏給前端
-    throw new OpenAiError("伺服器尚未設定 OpenAI 金鑰", 500); // 回傳 500（伺服器設定問題）
-  } // 結束檢查
-
+export async function postOpenAi(path: string, payload: object, timeoutMs: number, apiKey: string): Promise<unknown> { // 對 OpenAI 發出 POST 請求並回傳解析後的 JSON；apiKey 是使用者自己的金鑰（BYOK）；所有錯誤統一轉成 OpenAiError
   const baseUrl = process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1"; // API 網址，預設官方，可用環境變數換成代理
 
   let response: Response; // 先宣告，才能在 try 外面使用
@@ -38,7 +33,7 @@ export async function postOpenAi(path: string, payload: object, timeoutMs: numbe
     const errorCode: string | undefined = errorBody?.error?.code ?? errorBody?.error?.type; // 取出錯誤代碼（例如 credit_balance_exhausted），不記錄 message 以免含有金鑰片段或使用者輸入
     console.error(`[openai] OpenAI 回應錯誤，狀態碼 ${response.status}，代碼 ${errorCode ?? "未知"}`); // 記錄狀態碼與代碼，方便排查
     if (response.status === 401) { // 401：金鑰無效
-      throw new OpenAiError("OpenAI 金鑰無效，請檢查 OPENAI_API_KEY", 502); // 這是設定問題，直接告訴使用者
+      throw new OpenAiError("你的 OpenAI API Key 無效或已被停用，請到「設定」重新輸入", 401); // 回 401，前端會據此引導使用者去設定頁
     } // 結束 401 判斷
     if (response.status === 400 && (errorCode === "content_policy_violation" || errorCode === "moderation_blocked")) { // 400 且代碼是內容政策：使用者的描述被 OpenAI 審核擋下
       throw new OpenAiError("這段描述可能違反 OpenAI 的內容政策，請換個說法再試", 400); // 這是使用者端的問題，回 400 讓他修改描述
@@ -65,9 +60,10 @@ type JsonRequest = { // 呼叫聊天模型並要求 JSON 回覆時需要提供�
   schemaName: string; // 這個 JSON 結構的名稱（OpenAI 要求提供，只能用英文、數字、底線）
   schema: object; // 要求 OpenAI 回傳的 JSON Schema
   timeoutMs?: number; // 最多等待幾毫秒（選填，預設 30 秒）；輸出內容很長的請求要調高
+  apiKey: string; // 使用者自己的 OpenAI API key（BYOK）
 }; // 結束 JsonRequest
 
-export async function requestOpenAiJson({ systemPrompt, userContent, schemaName, schema, timeoutMs = 30_000 }: JsonRequest): Promise<unknown> { // 呼叫聊天模型，回傳解析後的 JSON（型別未知，呼叫端必須再驗證）
+export async function requestOpenAiJson({ systemPrompt, userContent, schemaName, schema, timeoutMs = 30_000, apiKey }: JsonRequest): Promise<unknown> { // 呼叫聊天模型，回傳解析後的 JSON（型別未知，呼叫端必須再驗證）
   const model = process.env.OPENAI_MODEL ?? "gpt-4o-mini"; // 使用的模型，預設 gpt-4o-mini，可用環境變數更換
 
   const data = (await postOpenAi( // 呼叫 Chat Completions API
@@ -84,6 +80,7 @@ export async function requestOpenAiJson({ systemPrompt, userContent, schemaName,
       }, // 結束 response_format
     }, // 結束請求內容
     timeoutMs, // 最多等待的時間（呼叫端可調整，預設 30 秒）
+    apiKey, // 使用者的 API key
   )) as { choices?: { message?: { content?: string } }[] }; // 把回應當作聊天回應的結構來讀取
 
   try { // JSON.parse 遇到格式錯誤會丟例外

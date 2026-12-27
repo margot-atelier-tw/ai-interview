@@ -1,7 +1,10 @@
 "use client"; // 宣告這是「客戶端元件」：需要 useState、事件處理與瀏覽器 API，所以必須在瀏覽器執行
 
+import Link from "next/link"; // 站內連結（導向設定頁）
 import { useState } from "react"; // React 的狀態 Hook：讓元件能記住「目前進行到哪裡」
+import { useApiKey } from "@/lib/api-key-store"; // 讀取使用者存在瀏覽器的 OpenAI API key（BYOK）
 import { // 引入前後端共用的常數與型別（定義在 lib/interview-shared.ts）
+  API_KEY_HEADER, // 帶金鑰用的請求標頭名稱
   DEFAULT_QUESTIONS, // 預設題數
   MAX_ANSWER_LENGTH, // 回答長度上限
   MAX_JOB_DESCRIPTION_LENGTH, // 職缺描述長度上限
@@ -14,6 +17,7 @@ import { // 引入前後端共用的常數與型別（定義在 lib/interview-sh
   type Turn, // 一組問答型別
 } from "@/lib/interview-shared"; // 共用檔案路徑
 
+// [注意] BYOK：金鑰來自使用者在「設定」頁存進 localStorage 的值，每次呼叫 API 都放在標頭 x-openai-key 帶上；沒設定金鑰就不能開始
 // [注意] 面試是無狀態的：每次都把「職缺描述 + 題數 + 已完成的問答」整包送給 /api/interview，由後端依 history 長度決定出下一題或評分
 // [注意] 題目、評分與每題的建議回答全部以後端回傳為準；前端只負責顯示，不自己判斷「要不要評分」
 // [注意] 發生錯誤（網路、限流、OpenAI 失敗）時不會清掉使用者已輸入的內容，可以直接再按一次送出
@@ -23,10 +27,10 @@ const QUESTION_OPTIONS = Array.from( // 產生下拉選單的題數選項：從�
   (_, index) => MIN_QUESTIONS + index, // 每個選項的值：下限 + 位置，例如 1、2、3…10
 ); // 結束 Array.from
 
-async function callInterviewApi(jobDescription: string, totalQuestions: number, history: Turn[]): Promise<InterviewResponse> { // 呼叫後端 API；成功回傳解析後的結果，失敗丟出帶有錯誤訊息的 Error
+async function callInterviewApi(apiKey: string, jobDescription: string, totalQuestions: number, history: Turn[]): Promise<InterviewResponse> { // 呼叫後端 API；apiKey 是使用者自己的金鑰；成功回傳解析後的結果，失敗丟出帶有錯誤訊息的 Error
   const response = await fetch("/api/interview", { // 對 /api/interview 發出請求
     method: "POST", // 送出資料用 POST
-    headers: { "Content-Type": "application/json" }, // 告知內容是 JSON
+    headers: { "Content-Type": "application/json", [API_KEY_HEADER]: apiKey }, // 告知內容是 JSON，並把使用者的金鑰放在標頭（不放 body 或網址）
     body: JSON.stringify({ jobDescription, totalQuestions, history }), // 把三樣資料轉成 JSON 字串送出
     cache: "no-store", // 不使用任何快取，每次都真的送到伺服器
   }); // 結束 fetch
@@ -43,6 +47,7 @@ function scoreLabel(score: number): string { // 依分數回傳一句文字評�
 } // 結束 scoreLabel
 
 export default function InterviewSimulator() { // 面試模擬器的主元件
+  const apiKey = useApiKey(); // 使用者的 OpenAI API key：undefined = 讀取中、null = 未設定、字串 = 已設定
   const [jobDescription, setJobDescription] = useState(""); // 使用者輸入的職缺描述
   const [totalQuestions, setTotalQuestions] = useState(DEFAULT_QUESTIONS); // 使用者選擇的題數；開始面試後就固定不變
   const [history, setHistory] = useState<Turn[]>([]); // 已完成的問答（題目 + 使用者的回答）
@@ -63,10 +68,11 @@ export default function InterviewSimulator() { // 面試模擬器的主元件
 
   async function handleStart(event: React.SubmitEvent<HTMLFormElement>) { // 按下「開始面試」
     event.preventDefault(); // 阻止表單的預設行為（整頁重新載入）
+    if (!apiKey) return; // 沒有金鑰就不送（按鈕本來就是停用的，這裡只是防呆）
     setIsLoading(true); // 進入等待狀態
     setErrorMessage(null); // 清掉上一次的錯誤
     try { // 呼叫 API 可能失敗，用 try 包起來
-      const data = await callInterviewApi(jobDescription.trim(), totalQuestions, []); // history 為空 → 後端會回第 1 題
+      const data = await callInterviewApi(apiKey, jobDescription.trim(), totalQuestions, []); // history 為空 → 後端會回第 1 題
       if (data.type === "question") setCurrentQuestion(data.question); // 收到題目就顯示出來（同時讓 hasStarted 變 true，畫面切換成面試中）
     } catch (error) { // 失敗
       setErrorMessage(error instanceof Error ? error.message : "面試進行失敗，請稍後再試"); // 顯示錯誤訊息；輸入的內容都還在，可以再按一次
@@ -77,12 +83,12 @@ export default function InterviewSimulator() { // 面試模擬器的主元件
 
   async function handleAnswer(event: React.SubmitEvent<HTMLFormElement>) { // 按下「送出回答」
     event.preventDefault(); // 阻止表單的預設行為
-    if (currentQuestion === null) return; // 沒有題目就什麼都不做（理論上不會發生，只是防呆）
+    if (currentQuestion === null || !apiKey) return; // 沒有題目或沒有金鑰就什麼都不做（理論上不會發生，只是防呆）
     const nextHistory = [...history, { question: currentQuestion, answer: answer.trim() }]; // 把「這題 + 這次的回答」接在已完成的問答後面
     setIsLoading(true); // 進入等待狀態
     setErrorMessage(null); // 清掉上一次的錯誤
     try { // 呼叫 API 可能失敗
-      const data = await callInterviewApi(jobDescription.trim(), totalQuestions, nextHistory); // 把完整問答送給後端，換回「下一題」或「評分」
+      const data = await callInterviewApi(apiKey, jobDescription.trim(), totalQuestions, nextHistory); // 把完整問答送給後端，換回「下一題」或「評分」
       setHistory(nextHistory); // 成功後才正式記下這組問答（失敗時不記，使用者可以重送）
       setAnswer(""); // 清空輸入框，準備回答下一題
       if (data.type === "question") { // 後端回的是下一題
@@ -110,6 +116,13 @@ export default function InterviewSimulator() { // 面試模擬器的主元件
 
   return ( // 開始畫面
     <div className="flex flex-col gap-8">
+      {apiKey === null && ( // 確定沒設定金鑰：提示先去設定（讀取中的 undefined 不顯示，避免一閃而過）
+        <div role="alert" className="card flex flex-col gap-3 border-accent">
+          <p className="eyebrow">需要先設定</p>
+          <p className="text-sm leading-7">本服務採自備金鑰模式，請先輸入你自己的 OpenAI API Key 才能開始面試。</p>
+          <Link href="/settings" className="btn btn--primary btn--sm self-start">前往設定</Link>
+        </div>
+      )}
       {!hasStarted ? ( // 還沒開始：顯示「輸入職缺描述 + 選題數」的表單
         <form onSubmit={handleStart} className="card flex flex-col gap-5">
           <div className="flex flex-col gap-2">
@@ -150,7 +163,7 @@ export default function InterviewSimulator() { // 面試模擬器的主元件
                 ))}
               </select>
             </div>
-            <button type="submit" disabled={isLoading || !isJobValid} className="btn btn--primary">
+            <button type="submit" disabled={isLoading || !isJobValid || !apiKey} className="btn btn--primary">
               {isLoading ? "面試官準備中…" : "開始面試"}
             </button>
           </div>
@@ -217,7 +230,7 @@ export default function InterviewSimulator() { // 面試模擬器的主元件
             <span className="text-sm tabular-nums text-muted">
               {answerLength} / {MAX_ANSWER_LENGTH}（至少 {MIN_ANSWER_LENGTH} 字）
             </span>
-            <button type="submit" disabled={isLoading || !isAnswerValid} className="btn btn--primary">
+            <button type="submit" disabled={isLoading || !isAnswerValid || !apiKey} className="btn btn--primary">
               {isLoading ? (isLastQuestion ? "面試官評分中…" : "面試官思考中…") : isLastQuestion ? "送出並看評分" : "送出回答"}
             </button>
           </div>
@@ -231,7 +244,11 @@ export default function InterviewSimulator() { // 面試模擬器的主元件
         )}
         {errorMessage && (
           <p role="alert" className="text-danger">
-            {errorMessage}
+            {errorMessage}{" "}
+            {/* 金鑰相關的錯誤，直接給前往設定的連結 */}
+            {errorMessage.includes("API Key") && (
+              <Link href="/settings" className="underline underline-offset-4">前往設定</Link>
+            )}
           </p>
         )}
       </div>

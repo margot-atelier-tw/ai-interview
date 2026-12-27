@@ -122,13 +122,14 @@ function isAnswerGuides(value: unknown, expectedLength: number): value is Answer
   ); // 結束條件
 } // 結束 isAnswerGuides
 
-export async function runInterview(input: InterviewInput): Promise<InterviewResponse> { // 依目前進度出下一題，或給出最終評分
+export async function runInterview(input: InterviewInput, apiKey: string): Promise<InterviewResponse> { // 依目前進度出下一題，或給出最終評分；apiKey 是使用者自備的金鑰
   if (input.history.length < input.totalQuestions) { // 題目還沒問完
     const parsed = (await requestOpenAiJson({ // 請 OpenAI 出下一題
       systemPrompt: buildQuestionPrompt(input.totalQuestions), // 出題指示（含總題數）
       userContent: formatConversation(input), // 職缺描述 + 到目前為止的問答
       schemaName: "interview_question", // JSON 結構名稱
       schema: QUESTION_SCHEMA, // 要求的 JSON 結構
+      apiKey, // 使用者自己的 OpenAI API key
     })) as { question?: unknown }; // 把回應當作「可能缺欄位」的物件
     const question = typeof parsed?.question === "string" ? parsed.question.trim() : ""; // 取出題目
     if (question.length === 0 || question.length > MAX_QUESTION_LENGTH) { // 題目是空的或過長（過長的話下次傳回來會被驗證擋掉）
@@ -142,6 +143,7 @@ export async function runInterview(input: InterviewInput): Promise<InterviewResp
     userContent: formatConversation(input), // 職缺描述 + 完整問答
     schemaName: "interview_evaluation", // JSON 結構名稱
     schema: EVALUATION_SCHEMA, // 要求的 JSON 結構
+    apiKey, // 使用者自己的 OpenAI API key
     timeoutMs: 90_000, // 評分要輸出每一題的範例回答，題數多時內容很長，給 90 秒（出題只要 30 秒）
   })) as { score?: unknown; summary?: unknown; strengths?: unknown; improvements?: unknown; answerGuides?: unknown }; // 把回應當作「可能缺欄位」的物件
   if ( // 再次驗證內容（不能完全信任外部服務的回應）

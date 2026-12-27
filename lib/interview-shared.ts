@@ -28,3 +28,8 @@ export type Evaluation = { // 面試官最後給的評分與建議
 export type InterviewResponse = // /api/interview 的回應：下一題，或最終評分
   | { type: "question"; question: string; questionNumber: number }
   | { type: "evaluation"; evaluation: Evaluation };
+
+// ---------- BYOK（自備金鑰）相關：前後端共用 ----------
+export const API_KEY_HEADER = "x-openai-key"; // 前端把使用者的 OpenAI API key 放在這個請求標頭送給後端（放標頭而不是 body 或網址，避免被存進網址紀錄或 log）
+export const API_KEY_STORAGE_KEY = "rehearse:openai-api-key"; // 瀏覽器 localStorage 裡存放金鑰的名稱
+export const API_KEY_PATTERN = /^sk-[A-Za-z0-9_-]{16,300}$/; // OpenAI 金鑰的基本格式：sk- 開頭，後面是英數、底線、減號（含 sk-proj- 新格式）；只做格式檢查，真偽由 OpenAI 判定

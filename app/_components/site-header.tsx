@@ -1,5 +1,5 @@
 import Link from "next/link"; // 站內連結
-import { APP_PATH, NAV_LINKS } from "./brand"; // 面試頁網址與導覽連結
+import { APP_PATH, NAV_LINKS, SETTINGS_PATH } from "./brand"; // 面試頁網址與導覽連結
 import Logo from "./logo"; // 品牌標誌
 
 // [注意] 頁首：貼在視窗上方（sticky），背景半透明加模糊，捲動時內容會從後面滑過
@@ -17,10 +17,16 @@ export default function SiteHeader() { // 頁首元件
             </Link>
           ))}
         </nav>
-        {/* 主要行動按鈕：高度縮小一點以配合頁首 */}
-        <Link href={APP_PATH} className="btn btn--primary btn--sm">
-          開始使用
-        </Link>
+        <div className="flex items-center gap-5">
+          {/* 設定：輸入自己的 OpenAI API Key */}
+          <Link href={SETTINGS_PATH} className="nav-link">
+            設定
+          </Link>
+          {/* 主要行動按鈕：高度縮小一點以配合頁首 */}
+          <Link href={APP_PATH} className="btn btn--primary btn--sm">
+            開始使用
+          </Link>
+        </div>
       </div>
     </header>
   );
